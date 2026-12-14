@@ -2,6 +2,16 @@
 
 Decisions, traps and findings that the ledger rows point to. Newest at the end of each section.
 
+## Local source-build fork
+
+Decision: keep editor functionality while reducing implicit executable downloads. `port/product.json` disables the upstream app feed; the config registry defaults app updates to none and extension checks/updates to off. Existing settings and per-extension selections can override extension defaults, so review them before importing user state. Packaging reads prepared extensions, and missing packages fail instead of triggering network requests. Explicit fetches, cross-architecture Bun downloads and native-module npm installs require `RSCODE_ALLOW_DOWNLOADS=1`.
+
+macOS packaging uses local generic text/folder association data instead of the maintainer's prebuilt reference app. Signing runs directly, and notarization requires an explicit caller-owned profile. This deliberately differs from upstream packaging and automatic-update behavior; it does not certify the editor or dependencies as malware-free. The exact review scope and local build limitations are in FORK_SECURITY.md.
+
+Before changing packaging, compared [VSCodium's product preparation](https://github.com/VSCodium/vscodium/blob/master/prepare_vscode.sh), which controls the product update endpoint, and [Zed's macOS bundler](https://github.com/zed-industries/zed/blob/main/script/bundle-mac), which makes local installation an explicit option. Chose an empty feed, explicit download gates and a separate manual install step; did not adopt automatic tool installation.
+
+Checks: `bun test port/tools/local-source-build.test.ts port/tools/app-files.test.ts`, `bun port/tools/docs-check.ts`, `bun port/tools/ledger-check.ts`, and offline config tests where dependencies are cached. No remote build-machine access is authorized.
+
 ## Layout
 
 - `native/`: Cargo workspace. `crates/exthost` (framing, RPC, handshake, init data, session dispatcher, `exthost-probe` binary), `crates/app` (`code-gpui`, the GPUI app).

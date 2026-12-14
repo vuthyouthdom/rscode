@@ -183,7 +183,7 @@ function packageNotice(name: string, path: string) {
 async function crateNotices(crate: string) {
 	type Package = { id: string; name: string; version: string; license: string; repository: string | null; source: string | null; manifest_path: string };
 	type Node = { id: string; deps: { pkg: string; dep_kinds: { kind: string | null }[] }[] };
-	const metadata: { packages: Package[]; resolve: { nodes: Node[] } } = JSON.parse(await Bun.$`cargo metadata --format-version 1 --locked`.cwd(join(root, 'native')).text());
+	const metadata: { packages: Package[]; resolve: { nodes: Node[] } } = JSON.parse(await Bun.$`cargo metadata --format-version 1 --locked --offline`.cwd(join(root, 'native')).text());
 	const packages = new Map(metadata.packages.map(pkg => [pkg.id, pkg]));
 	const deps = new Map(metadata.resolve.nodes.map(node => [node.id, node.deps]));
 	const linked = new Set<string>();
@@ -217,6 +217,9 @@ async function crateNotices(crate: string) {
 // relative to the package. `nodeGypArgs` adds the target, e.g. ['--arch=x64']. A module the source builds nothing
 // for is deleted.
 export async function rebuildNativeModule(file: string, app: string, copiedEntries: Map<string, string>, nodeGypArgs: string[]) {
+	if (process.env.RSCODE_ALLOW_DOWNLOADS !== '1') {
+		throw new Error('Rebuilding native modules requires npm downloads. Review dependencies first; set RSCODE_ALLOW_DOWNLOADS=1 to allow this explicitly.');
+	}
 	const [entryId, , ...rest] = relative(join(app, 'node_modules/.pnpm'), file).split('/');
 	const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'rscode-native-')));
 	const nodeModules = join(scratch, 'node_modules');

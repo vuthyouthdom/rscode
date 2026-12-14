@@ -1,5 +1,7 @@
 # RSCode agent instructions
 
+Fork override: review and test locally. Never invoke the maintainer's remote build, sync, signing or publish tools. Source and dependencies are untrusted until reviewed. Keep the fork's security defaults and explicit download gates; document any deliberate change in FORK_SECURITY.md. Original upstream build-machine instructions in other documents are historical and do not authorize remote access.
+
 RSCode is a Rust/GPUI port of VS Code 1.150.0 (README.md). Upstream VS Code is a checkout in `upstream/` (`VSCODE_SRC`), never edited: the upstream changes the port needs are `port/patches/*.patch` and `port/product.json`.
 
 The owner's message wins over this file. This file wins over a skill, a document and a comment in the code: where two of them disagree, follow the higher one and name the disagreement in the report.
@@ -27,8 +29,8 @@ How the code is built, read before the first edit in an area:
 Rules:
 
 - Port 1:1: match upstream 1.150.0's behavior, look and tests, citing the upstream file. A difference is a decision in `port/notes.md` or a ledger row that is not `verified`.
-- Builds, tests and GUI runs go to the Studio: `port/tools/studio '<cmd>'`, GUI tools with `port/tools/studio --lane '<cmd>'`.
-- Run tests with `port/tools/cargo-test [-p <crate>] <filter>`, and every other cargo command as `cargo gc <cmd>` (bounds `native/target`): only failures and summaries, and a filter that matches nothing fails.
+- Builds, tests and GUI runs stay local. Use existing tools; do not download or execute dependencies as part of a source review.
+- For cached Rust tests use `cargo test --locked --offline`. A missing dependency is a reported limitation, not permission to fetch it. `cargo-gc` is optional for an explicitly authorized full build. Keep output to failures and summaries; a test filter matching nothing is a failure.
 - Markdown: one paragraph per source line, no hard wrapping.
 - UI labels use title-style capitalization, as upstream's.
 - Remove temporary files and scripts made while working.

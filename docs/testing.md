@@ -1,5 +1,7 @@
 # Testing
 
+For this fork, the local-only override in [AGENTS.md](../AGENTS.md) applies. Do not invoke the original maintainer's remote build tools described below. Focused review checks and their limitations are listed in [FORK_SECURITY.md](../FORK_SECURITY.md).
+
 The port's bar is "the same as VS Code", so most checks compare with upstream: its test cases, its API tests, its pixels. This file says which check proves what and where each runs. [ARCHITECTURE.md](../ARCHITECTURE.md) has the map of the code.
 
 ## Where tests run

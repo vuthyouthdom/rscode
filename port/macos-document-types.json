@@ -1,0 +1,15 @@
+[
+	{
+		"CFBundleTypeName": "Source Code and Text",
+		"CFBundleTypeRole": "Editor",
+		"CFBundleTypeIconFile": "default.icns",
+		"LSHandlerRank": "Alternate",
+		"LSItemContentTypes": ["public.source-code", "public.text"]
+	},
+	{
+		"CFBundleTypeName": "Folder",
+		"CFBundleTypeRole": "Editor",
+		"LSHandlerRank": "Alternate",
+		"LSItemContentTypes": ["public.folder"]
+	}
+]

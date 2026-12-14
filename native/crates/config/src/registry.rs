@@ -641,6 +641,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn source_build_defaults_do_not_schedule_binary_or_extension_updates() {
+        for stable in [false, true] {
+            let registry = Registry::core_of_quality(stable);
+            let defaults = registry.default_model();
+            assert_eq!(defaults.get_value(Some("update.mode")), Some(json!("none")));
+            assert_eq!(defaults.get_value(Some("extensions.autoUpdate")), Some(json!("off")));
+            assert_eq!(defaults.get_value(Some("extensions.autoCheckUpdates")), Some(json!(false)));
+            assert_eq!(defaults.get_value(Some("extensions.verifySignature")), Some(json!(true)));
+        }
+    }
+
+    #[test]
     fn the_unc_settings_are_registered_only_on_windows_and_restrict_by_default() {
         let registry = Registry::with_extensions(&[]);
         assert_eq!(registry.properties.contains_key("security.allowedUNCHosts"), cfg!(windows));
