@@ -1,5 +1,7 @@
 # Packaging, signing and the update feed
 
+Fork differences: [FORK_SECURITY.md](../FORK_SECURITY.md) governs local builds. The update feed is empty, automatic extension updates default to off, and packaging reads prepared extensions without fetching them. Release publishing and remote-maintainer instructions below describe the original project, not an authorized workflow for this fork.
+
 How a build becomes the app a user downloads, and how an installed app replaces itself with a newer one. This file goes one level under [ARCHITECTURE.md](../ARCHITECTURE.md), section "Build, packaging, release". The code is `port/tools/package-app`, `port/tools/package-linux`, `port/tools/app-files.ts` and `app/src/update.rs` with `app/src/update/install.rs`. Upstream is `build/gulpfile.vscode.ts` for the package and `src/vs/platform/update` for the service; the part Electron leaves to Squirrel.Mac is ported too. The feed format, the version rules and the publish steps are in `port/notes.md`, section "Milestone 19: product shell, privacy, accessibility, release", entries "Update feed", "Update service", "Packaging" and "Signing": this file does not repeat them.
 
 ## What lives where
@@ -22,7 +24,7 @@ A package is two layers. The inner one is the app folder, which `port/tools/app-
 | Part | Comes from |
 |---|---|
 | The `rscode` binary | `cargo gc build --release -p app`, from `native/target/release` or the target triple's folder for another arch. The release profile (`native/Cargo.toml`) uses fat LTO in one codegen unit, for size: 70.3 MB on macOS arm64, 90.0 MB without it (`port/notes.md`, "Build speed"). |
-| `bun` beside the binary | The host's own bun, or for another arch the pinned release that `port/tools/package-app` downloads and checks against a SHA-256 in the script. |
+| `bun` beside the binary | The host's own bun, or for another arch the pinned release with a SHA-256 check; downloads require explicit `RSCODE_ALLOW_DOWNLOADS=1`. |
 | `product.json` | `port/tools/app-files.ts::buildProduct`: upstream's `product.json`, then `port/product.json`, then `version`, `quality`, `commit` and `date`. |
 | `out-exthost/bootstrap-exthost.js` | `port/tools/build-exthost`. |
 | `extensions/` | The built extensions folder that `VSCODE_GPUI_EXTENSIONS` names, filtered by `port/tools/shipped-files.ts::shippedBuiltins`, with `port/patches/extensions-*.patch` applied to the copy. |
@@ -30,7 +32,7 @@ A package is two layers. The inner one is the app folder, which `port/tools/app-
 | Media under `src/vs/` | The upstream files the workbench reads at run time, listed in `copyAppFiles`, the tree-sitter highlights queries under `src/vs/editor/common/languages/highlights` among them. |
 | `ThirdPartyNotices.txt`, `LICENSE.txt`, `NOTICE.txt` | Upstream's notices plus the licenses of what the port adds, among them the registry crates the `treesitter` crate links, read from `cargo metadata` (`port/tools/app-files.ts::crateNotices`). |
 | `bin/code` (macOS), `bin/<applicationName>` (Linux) | Upstream's `code.sh` with the port's names. |
-| Info.plist, icons | The reference build's Info.plist for the document types, upstream's `resources/darwin` for their icons, `port/AppIcon.icon` compiled by `actool` for the app's. |
+| Info.plist, icons | `port/macos-document-types.json` for generic text and folder associations, upstream's `resources/darwin` for document icons, `port/AppIcon.icon` compiled by `actool` for the app's. |
 
 The binary finds the app folder by its position: `app/src/product.rs::BUNDLED_APP` is the path from the bundle, and `app/src/product.rs::is_bundled` tells a package from a checkout run. `exthost/src/lib.rs::Runtime` takes the `bun` beside the executable before one on `PATH`.
 
@@ -56,12 +58,12 @@ What it needs, by name. No private key and no password is in the repository; `po
 | Name | What it is |
 |---|---|
 | `IDENTITY` | Environment variable: the name of a Developer ID Application identity. Its private key is in the login keychain of the build machine. Unset means ad-hoc signing. |
-| `vsrustium-notary` | A `notarytool` keychain profile on the build machine, stored once with `xcrun notarytool store-credentials`. It holds the Apple ID, the team and an app-specific password. |
+| `NOTARY_PROFILE` | An explicitly selected caller-owned `notarytool` keychain profile; required with `NOTARIZE=1` and a Developer ID `IDENTITY`. There is no maintainer-specific default. |
 | `FOREIGN_IDENTITY` | Environment variable of `port/tools/update-check` only: a second signing identity, for the update that must be refused. |
 
 No workflow in `.github/workflows` signs, notarizes or publishes, and none reads a repository secret: they use only the run's own `github.token`.
 
-**Trap:** the login keychain stays locked in an ssh session, so codesign with a Developer ID fails there with `errSecInternalComponent`. `inGuiSession` in `port/tools/package-app` writes the commands to a `.command` file that Terminal opens in the GUI session and waits for its exit code. A build machine with no user logged in at the screen cannot sign with a Developer ID.
+Fork behavior: signing runs directly in the invoking process. No Terminal script or remote build-machine session is opened. Developer ID signing uses only an explicitly selected `IDENTITY`; notarization additionally requires `NOTARIZE=1` and `NOTARY_PROFILE`. An unavailable signing key is an error.
 
 **Trap:** an ad-hoc signed app can be packaged and started, but it can never update: `app/src/update/install.rs::verify_signature` refuses when the installed bundle has no Team ID. A test of the update path needs a Developer ID.
 

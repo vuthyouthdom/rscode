@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 // Packages RSCode.app (milestone 19): the release binary and bun in Contents/MacOS; product.json and the
 // app files (port/tools/app-files.ts) in Contents/Resources/app;
-// Info.plist with the reference's document types and the rscode URL protocol; then codesign with the hardened
-// runtime and `spctl -a`. Run on the Studio after a release build and port/tools/build-exthost:
-//   port/tools/studio 'port/tools/package-app'    env IDENTITY="Developer ID Application: ..." (default ad-hoc "-";
-//   a Developer ID signs in the GUI session), NOTARIZE=1 (notarize and staple), VSCODE_GPUI_EXTENSIONS (default the reference's extensions), OUT (default native/target/RSCode.app),
+// Info.plist with local document types and the rscode URL protocol; then codesign with the hardened
+// runtime and `spctl -a`. Run locally after a release build and port/tools/build-exthost:
+//   bun port/tools/package-app    env IDENTITY="Developer ID Application: ..." (default ad-hoc "-"),
+//   NOTARIZE=1 with NOTARY_PROFILE (explicitly submit and staple), VSCODE_GPUI_EXTENSIONS (default upstream/extensions), OUT (default native/target/RSCode.app),
 //   VERSION (default the VS Code tree's), PRERELEASE=1 (a pre-release: quality insider, version <VERSION>-insider; else quality stable), TAG (the GitHub release tag, default v<display version>, app-files.ts displayVersion),
 //   PRODUCT (a JSON object merged into product.json, for tests: '{"updateUrl": "http://127.0.0.1:8080"}'),
 //   ARCH (arm64 or x64, default the host's; for another arch first `cargo gc build --release -p app --target <triple>`)
@@ -16,10 +16,12 @@ import { buildProduct, copyAppFiles, displayVersion, rebuildNativeModule, writeF
 import { vscodeSrc } from './vscode-src.ts';
 
 const root = process.cwd();
-const ref = process.env.REF ?? join(process.env.HOME!, 'Developer/vscode-ref-1.150.0');
-const extensionsDir = process.env.VSCODE_GPUI_EXTENSIONS ?? join(ref, 'extensions');
+const extensionsDir = process.env.VSCODE_GPUI_EXTENSIONS ?? join(vscodeSrc, 'extensions');
 const out = process.env.OUT ?? join(root, 'native/target/RSCode.app');
 const identity = process.env.IDENTITY ?? '-';
+if (process.env.NOTARIZE === '1' && (!process.env.NOTARY_PROFILE || identity === '-')) {
+	throw new Error('Notarization requires an explicit NOTARY_PROFILE and Developer ID IDENTITY.');
+}
 // VS Code's target platform names (darwin-arm64, darwin-x64), as stores/mod.rs CURRENT_TARGET_PLATFORM and the update feeds.
 const platform = process.platform;
 const hostArch = process.arch === 'arm64' ? 'arm64' : 'x64';
@@ -84,8 +86,8 @@ if (wrongArch.length) {
 	throw new Error(`not ${machOArch}: ${wrongArch.join(', ')}`);
 }
 
-// Info.plist: the reference build's document types (build/lib/electron.ts), the port's names and URL protocol.
-const reference = JSON.parse(await Bun.$`plutil -convert json -o - ${join(ref, '.build/electron/Code - OSS.app/Contents/Info.plist')}`.text());
+// Generic text associations from reviewed data, without a prebuilt VS Code reference app.
+const documentTypes: { CFBundleTypeIconFile?: string }[] = JSON.parse(readFileSync(join(root, 'port/macos-document-types.json'), 'utf8'));
 const plist = {
 	CFBundleDevelopmentRegion: 'en',
 	CFBundleDisplayName: product.nameLong,
@@ -98,7 +100,7 @@ const plist = {
 	CFBundlePackageType: 'APPL',
 	CFBundleShortVersionString: version,
 	CFBundleVersion: version,
-	CFBundleDocumentTypes: reference.CFBundleDocumentTypes,
+	CFBundleDocumentTypes: documentTypes,
 	CFBundleURLTypes: [{ CFBundleTypeRole: 'Viewer', CFBundleURLName: product.nameLong, CFBundleURLSchemes: [product.urlProtocol] }],
 	LSApplicationCategoryType: 'public.app-category.developer-tools',
 	// libghostty-vt builds for macOS 13.0 at the least: Ghostty's Config.zig forces it on a macOS host.
@@ -118,7 +120,7 @@ await Bun.$`xcrun actool ${join(root, 'port/AppIcon.icon')} --compile ${join(con
 if (!existsSync(join(contents, 'Resources/Assets.car')) || !existsSync(join(contents, 'Resources/AppIcon.icns'))) {
 	throw new Error('actool wrote no app icon');
 }
-for (const icon of new Set<string>(reference.CFBundleDocumentTypes.map((type: { CFBundleTypeIconFile: string }) => type.CFBundleTypeIconFile))) {
+for (const icon of new Set(documentTypes.flatMap(type => type.CFBundleTypeIconFile ? [type.CFBundleTypeIconFile] : []))) {
 	cpSync(join(vscodeSrc, 'resources/darwin', icon), join(contents, 'Resources', icon));
 }
 
@@ -135,29 +137,25 @@ writeFileSync(entitlements, `<?xml version="1.0" encoding="UTF-8"?>
 `);
 const binaries = machO.filter(file => file.startsWith(app));
 const timestamp = identity === '-' ? '--timestamp=none' : '--timestamp';
-// The Developer ID key sits in the login keychain, which stays locked in an ssh session (errSecInternalComponent):
-// signing with it runs as a script opened in the GUI session.
-const keychain = identity === '-' ? '' : `--keychain ${shellQuote(join(process.env.HOME!, 'Library/Keychains/login.keychain-db'))}`;
 const sign = (paths: string[], withEntitlements: boolean) =>
-	`codesign --force ${timestamp} --options runtime ${keychain} --sign ${shellQuote(identity)} ${withEntitlements ? `--entitlements ${shellQuote(entitlements)}` : ''} ${paths.map(shellQuote).join(' ')}`;
+	`codesign --force ${timestamp} --options runtime --sign ${shellQuote(identity)} ${withEntitlements ? `--entitlements ${shellQuote(entitlements)}` : ''} ${paths.map(shellQuote).join(' ')}`;
 const commands = [...(binaries.length ? [sign(binaries, false)] : []), sign([join(contents, 'MacOS/bun')], true), sign([out], true)];
-const signed = identity === '-' ? await Bun.$`bash -ec ${commands.join('\n')}`.nothrow() : await inGuiSession('sign', commands);
+const signed = await Bun.$`bash -ec ${commands.join('\n')}`.nothrow();
 rmSync(entitlements);
 if (signed.exitCode !== 0) {
 	console.log(`codesign failed: ${signed.stderr.toString().trim()}`);
 	process.exit(1);
 }
 
-// NOTARIZE=1 submits the signed app with the notarytool profile vsrustium-notary (stored once by Artur in the
-// Studio's login keychain: xcrun notarytool store-credentials vsrustium-notary --apple-id <id> --team-id N529W98U62)
-// and staples the ticket.
+// Submission is opt-in and uses only the caller's explicitly selected notarytool profile.
 if (process.env.NOTARIZE === '1') {
 	const zip = `${out}.zip`;
-	const notarized = await inGuiSession('notarize', [
+	const commands = [
 		`ditto -c -k --keepParent ${shellQuote(out)} ${shellQuote(zip)}`,
-		`xcrun notarytool submit ${shellQuote(zip)} --keychain-profile vsrustium-notary --wait`,
+		`xcrun notarytool submit ${shellQuote(zip)} --keychain-profile ${shellQuote(process.env.NOTARY_PROFILE!)} --wait`,
 		`xcrun stapler staple ${shellQuote(out)}`,
-	]);
+	];
+	const notarized = await Bun.$`bash -ec ${commands.join('\n')}`.nothrow();
 	rmSync(zip, { force: true });
 	console.log(`notarization: exit ${notarized.exitCode}\n${notarized.stderr.toString().trim()}`);
 	if (notarized.exitCode !== 0) {
@@ -193,6 +191,9 @@ process.exit(verify.exitCode || assessment.exitCode);
 // Bun of the host's version for another arch, from its GitHub release; the baseline x64 build runs without AVX2
 // (Intel Macs before Haswell, Rosetta before macOS 15).
 async function downloadBun() {
+	if (process.env.RSCODE_ALLOW_DOWNLOADS !== '1') {
+		throw new Error('Cross-architecture packaging downloads Bun. Set RSCODE_ALLOW_DOWNLOADS=1 only after reviewing the pinned runtime.');
+	}
 	const pinned = { version: '1.4.5', arm64: ['bun-darwin-aarch64', 'b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10'], x64: ['bun-darwin-x64-baseline', 'fb0121739a7e80e7511b6bfe4d2116422b48ba18a013acadef0c425348e95891'] };
 	if (Bun.version !== pinned.version) {
 		throw new Error(`bun ${Bun.version} runs this script, the pinned ${arch} download is ${pinned.version}: update both`);
@@ -217,26 +218,4 @@ async function downloadBun() {
 
 function shellQuote(value: string) {
 	return `'${value.replaceAll("'", `'\\''`)}'`;
-}
-
-// Runs the commands in a .command script that Terminal opens in the GUI session, and waits for its exit code.
-async function inGuiSession(name: string, commands: string[]) {
-	const base = `/tmp/rscode-${name}-${process.pid}`;
-	const done = `${base}.done`;
-	rmSync(done, { force: true });
-	writeFileSync(`${base}.command`, `#!/bin/bash\n( set -e\n${commands.join('\n')}\n) >${shellQuote(`${base}.log`)} 2>&1\necho $? >${shellQuote(done)}\n`, { mode: 0o755 });
-	await Bun.$`open ${`${base}.command`}`;
-	// notarytool --wait takes minutes; an hour without the done file means Terminal never ran the script.
-	for (let waited = 0; !existsSync(done) || !readFileSync(done, 'utf8').trim(); waited++) {
-		if (waited > 3600) {
-			throw new Error(`${base}.command did not finish in an hour (is a GUI session logged in?)`);
-		}
-		await Bun.sleep(1000);
-	}
-	const exitCode = Number(readFileSync(done, 'utf8'));
-	const log = readFileSync(`${base}.log`, 'utf8');
-	for (const file of [`${base}.command`, `${base}.log`, done]) {
-		rmSync(file, { force: true });
-	}
-	return { exitCode, stderr: Buffer.from(log) };
 }

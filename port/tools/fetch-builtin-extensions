@@ -4,7 +4,7 @@
 # .build/builtInExtensions of the VS Code tree (VSCODE_SRC), where the app scans them as upstream's dev build does.
 # A platform-specific extension (tombi) is downloaded for <target>, VS Code's target platform name, by default the
 # host's (darwin-arm64). All of them are MIT (port/notes.md).
-# Usage: port/tools/fetch-builtin-extensions [<folder> <target>]
+# Network access is opt-in: RSCODE_ALLOW_DOWNLOADS=1 port/tools/fetch-builtin-extensions [<folder> <target>]
 set -euo pipefail
 source "$(dirname "$0")/vscode-src.sh"
 port_product=$(cd "$(dirname "$0")/../.." && pwd)/port/product.json
@@ -18,11 +18,19 @@ cd "$VSCODE_SRC"
 # jq on Windows ends lines with CRLF, and the \r in the version made curl exit 3 (malformed URL).
 jq -r '(.builtInExtensions // []) + (.portBuiltInExtensions // []) | .[] | "\(.name) \(.version) \(.activationEvents | tojson)"' product.json "$port_product" | tr -d '\r' | while read -r name version events; do
   if [[ "$(jq -r .version "$folder/$name/package.json" 2>/dev/null)" != "$version" ]]; then
+    if [[ ${RSCODE_ALLOW_DOWNLOADS:-} != 1 ]]; then
+      printf 'Refusing to download built-in extension %s@%s. Review it first; set RSCODE_ALLOW_DOWNLOADS=1 to fetch explicitly.\n' "$name" "$version" >&2
+      exit 1
+    fi
     publisher=${name%%.*}
     extension=${name#*.}
-    url=$(curl -sf "https://open-vsx.org/api/$publisher/$extension/$version" | jq -r --arg target "$target" '.downloads[$target] // .downloads.universal')
+    url=$(curl --proto '=https' --proto-redir '=https' -sf "https://open-vsx.org/api/$publisher/$extension/$version" | jq -r --arg target "$target" '.downloads[$target] // .downloads.universal')
+    if [[ $url != https://* ]]; then
+      printf 'Refusing non-HTTPS extension download URL for %s@%s.\n' "$name" "$version" >&2
+      exit 1
+    fi
     vsix=$(mktemp)
-    curl -sfL -o "$vsix" "$url"
+    curl --proto '=https' --proto-redir '=https' -sfL -o "$vsix" "$url"
     unpacked=$(mktemp -d)
     # Git Bash on the Windows runners has no unzip; 7-Zip is on their PATH.
     if command -v unzip > /dev/null; then

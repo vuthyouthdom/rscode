@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rokartur/rscode/releases/latest"><b>Download</b></a>
+  <a href="FORK_SECURITY.md"><b>Fork review and local build</b></a>
   &nbsp;·&nbsp;
   <a href="#benchmark">Benchmark</a>
   &nbsp;·&nbsp;
@@ -22,7 +22,9 @@
 
 ![RSCode with the VS Code source open, dark theme](port/assets/screenshot.png)
 
-VS Code 1.150.0 rebuilt as a native app in Rust on [GPUI](https://www.gpui.rs). The workbench, editor and services are Rust; extensions run unchanged in VS Code's own extension host, on Bun. Same look, keyboard, mouse, settings and extension API, checked part by part against the upstream source. Not a fork: this repository holds the port only, and VS Code is a plain checkout of its release tag that the build reads and never edits.
+This is a source-build fork of [rokartur/rscode](https://github.com/rokartur/rscode). App binary updates are disabled; automatic extension checks and updates default to off. Packaging does not fetch extensions. Read [FORK_SECURITY.md](FORK_SECURITY.md) for the review scope, remaining risks and local macOS packaging steps. These changes are not malware-free certification; the benchmark and coverage claims below are inherited from upstream and have not been independently reproduced for this fork.
+
+VS Code 1.150.0 rebuilt as a native app in Rust on [GPUI](https://www.gpui.rs). The workbench, editor and services are Rust; extensions run in VS Code's own extension host on Bun. This repository holds the port, and VS Code is a plain checkout of its release tag that the build reads and never edits.
 
 Extensions come from Open VSX, and more VS Code galleries can be added as stores.
 
@@ -130,6 +132,8 @@ Counted from the agent session logs, each call once; cost at OpenRouter list pri
 
 ## Download
 
+The following links are the original project's binaries. They do not contain this fork's changes. For this fork, follow the [local build guide](FORK_SECURITY.md).
+
 [Releases](https://github.com/rokartur/rscode/releases):
 
 - macOS: `darwin-arm64` for Apple silicon, `darwin-x64` for Intel. Signed, notarized, updates itself. Or install with [Homebrew](https://brew.sh): `brew install --cask rscode`.
@@ -159,6 +163,3 @@ native/target/release/rscode
 [Apache-2.0](LICENSE.txt): the port by Artur Rok, derived from VS Code by Microsoft, whose MIT notice [NOTICE.txt](NOTICE.txt) keeps. Third-party notices: VS Code's `ThirdPartyNotices.txt` in `upstream/`, which the packaged app ships with the licenses of the packages it adds.
 
 <sub>Not affiliated with Microsoft. Visual Studio Code is a trademark of Microsoft.</sub>
-
-
-Unmerged paths: README.md, native/crates/app/src/workbench/scm_view/tests.rs. Read the resolving-merge-conflicts skill and follow it to the end.

@@ -40,13 +40,14 @@ export function packageDirs(extension: string) {
 export function portBuiltins(target: string): string[] {
 	const root = join(import.meta.dir, '../..');
 	const fetched = join(root, `native/target/builtInExtensions-${target}`);
-	// Through bash: Windows runs no script by its shebang.
-	const fetch = Bun.spawnSync(['bash', join(root, 'port/tools/fetch-builtin-extensions'), fetched, target], { stdout: 'inherit', stderr: 'inherit' });
-	if (!fetch.success) {
-		throw new Error(`port/tools/fetch-builtin-extensions exited ${fetch.exitCode}`);
+	const builtins: { name: string; version: string }[] = JSON.parse(readFileSync(join(root, 'port/product.json'), 'utf8')).portBuiltInExtensions;
+	for (const { name, version } of builtins) {
+		const manifest = join(fetched, name, 'package.json');
+		if (!existsSync(manifest) || JSON.parse(readFileSync(manifest, 'utf8')).version !== version) {
+			throw new Error(`Missing prepared built-in ${name}@${version}. Packaging never downloads extensions. Fetch explicitly with RSCODE_ALLOW_DOWNLOADS=1 port/tools/fetch-builtin-extensions ${fetched} ${target}`);
+		}
 	}
-	const names: string[] = JSON.parse(readFileSync(join(root, 'port/product.json'), 'utf8')).portBuiltInExtensions.map((extension: { name: string }) => extension.name);
-	return [...shippedBuiltins(join(root, 'port/extensions')), ...names.map(name => join(fetched, name))];
+	return [...shippedBuiltins(join(root, 'port/extensions')), ...builtins.map(({ name }) => join(fetched, name))];
 }
 
 /** Package folders (real paths) each built-in extension and each of its packageDirs resolves through its dependencies, the inert ones left out. */

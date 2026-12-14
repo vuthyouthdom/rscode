@@ -25593,7 +25593,7 @@
 			"Extensions are not automatically updated."
 		],
 		"description": "Controls the automatic update behavior of extensions. The updates are fetched from a Microsoft online service.",
-		"default": "on",
+		"default": "off",
 		"scope": 1,
 		"tags": [
 			"usesOnlineServices"
@@ -25653,7 +25653,7 @@
 	"extensions.autoCheckUpdates": {
 		"type": "boolean",
 		"description": "When enabled, automatically checks extensions for updates. If an extension has an update, it is marked as outdated in the Extensions view. The updates are fetched from a Microsoft online service.",
-		"default": true,
+		"default": false,
 		"scope": 1,
 		"tags": [
 			"usesOnlineServices"
@@ -63797,7 +63797,7 @@
 			"start",
 			"default"
 		],
-		"default": "default",
+		"default": "none",
 		"scope": 1,
 		"description": "Configure whether you receive automatic updates. The updates are fetched from a Microsoft online service.",
 		"tags": [
